@@ -1,0 +1,43 @@
+{
+  "name": "pixback",
+  "version": "0.1.0",
+  "description": "Blend local AI edits into the original photo while preserving pixels outside the mask.",
+  "keywords": [
+    "ai-image-editing",
+    "image-diff",
+    "image-compositing",
+    "image-alignment",
+    "photo-editing",
+    "gpt-image",
+    "gemini",
+    "qwen-image-edit",
+    "flux-kontext",
+    "cli"
+  ],
+  "homepage": "https://github.com/vikivanov/pixback#readme",
+  "bugs": "https://github.com/vikivanov/pixback/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vikivanov/pixback.git"
+  },
+  "license": "MIT",
+  "type": "module",
+  "exports": "./src/core/index.js",
+  "bin": {
+    "pixback": "bin/pixback.js"
+  },
+  "files": [
+    "bin",
+    "src/core",
+    "src/png.js",
+    "CHANGELOG.md"
+  ],
+  "scripts": {
+    "test": "node --test",
+    "bench": "node scripts/bench.js",
+    "eval": "node scripts/eval.js test/fixtures/real"
+  },
+  "engines": {
+    "node": ">=22.2"
+  }
+}

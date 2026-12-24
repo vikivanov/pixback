@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pixback: keep the AI's edit, put every other pixel back</title>
+  <meta name="description" content="AI editors often redraw the whole photo to change one thing. Pixback lets you keep the edit and restore the rest from your original.">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#E6E6E6">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1A1A1A">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='16' height='32' fill='%238A8A8A'/%3E%3Crect x='16' width='16' height='32' fill='%23F2D400'/%3E%3Crect x='15' width='2' height='32' fill='%23141414'/%3E%3C/svg%3E">
+  <meta property="og:title" content="Pixback: keep the AI's edit, put every other pixel back">
+  <meta property="og:description" content="AI editors often redraw the whole photo to change one thing. Pixback lets you keep the edit and restore the rest from your original.">
+  <script>
+    try {
+      var theme = localStorage.getItem('pixback-theme');
+      if (theme === 'light' || theme === 'dark') {
+        document.documentElement.dataset.theme = theme;
+      }
+    } catch (error) {}
+  </script>
+  <link rel="stylesheet" href="./styles.css">
+  <link rel="modulepreload" href="./src/web/app.js">
+  <link rel="modulepreload" href="./src/web/stage.js">
+  <link rel="modulepreload" href="./src/web/engine.js">
+  <link rel="modulepreload" href="./src/web/files.js">
+  <link rel="modulepreload" href="./src/web/words.js">
+  <link rel="modulepreload" href="./src/web/paint.js">
+  <link rel="modulepreload" href="./src/web/viewport.js">
+</head>
+<body data-mode="intro">
+  <a class="skip-link" href="#app">Skip to Pixback</a>
+  <p id="file-notice" class="file-notice" role="alert" hidden>This page can't run when opened as a file: browsers block its scripts. In this folder run <code>python -m http.server 5179 --bind 127.0.0.1</code>, then open <a href="http://127.0.0.1:5179/">http://127.0.0.1:5179</a>.</p>
+  <script>
+    if (location.protocol === 'file:') document.getElementById('file-notice').hidden = false;
+  </script>
+  <header class="site-header">
+    <a class="wordmark" href="#app"><span>Pix</span><span>back</span></a>
+    <nav aria-label="Site">
+      <a href="#how">How it works</a>
+    </nav>
+    <button id="theme" type="button">Dark</button>
+  </header>
+  <main>
+    <section id="app" class="app" aria-label="Pixback">
+      <div class="pitch">
+        <h1><span class="kept">Keep the AI's edit.</span> <span>Put every other pixel back.</span></h1>
+        <p class="lead">AI editors often redraw the whole photo to change one thing. Pixback lets you keep the edit and restore the rest from your original.</p>
+        <button id="try-example" class="button primary" type="button">Try the example</button>
+        <p class="privacy-line">Free. Your photos never leave this device.</p>
+      </div>
+      <div class="stage-column">
+        <div class="toolbar" role="group" aria-label="Picture view">
+          <fieldset class="segmented" id="view">
+            <legend class="visually-hidden">View</legend>
+            <label><input class="cover-input" type="radio" name="view" value="photo"><span>Photo</span></label>
+            <label><input class="cover-input" type="radio" name="view" value="drift" checked><span>Drift</span></label>
+          </fieldset>
+          <fieldset class="segmented work-only" id="left-side">
+            <legend>Left side</legend>
+            <label><input class="cover-input" type="radio" name="left" value="ai" checked><span>AI version</span></label>
+            <label><input class="cover-input" type="radio" name="left" value="original"><span>Original</span></label>
+          </fieldset>
+          <div class="zoom">
+            <button id="zoom-out" type="button" aria-label="Zoom out">−</button>
+            <button id="zoom-fit" type="button" aria-label="Fit picture to window">Fit</button>
+            <button id="zoom-in" type="button" aria-label="Zoom in">+</button>
+          </div>
+        </div>
+        <div id="stage" class="stage">
+          <img id="sample-original" class="stage-fallback" data-src="./assets/example/mug-original.webp" width="1024" height="1024" alt="Original photograph of a white mug on a wooden table" hidden>
+          <img id="sample-edited" class="stage-fallback" data-src="./assets/example/mug-edited.webp" width="1024" height="1024" alt="AI-edited photograph of the same mug, now yellow, on a wooden table" hidden>
+          <canvas id="stage-canvas" role="img" aria-label="Comparison of the AI version and Pixback's result"></canvas>
+          <span id="label-left">AI version</span>
+          <span id="label-right">Pixback</span>
+          <input id="divider" class="visually-hidden" type="range" min="0" max="100" value="50" aria-label="Move the divider between the two pictures">
+          <div id="handle" class="handle" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M9 5 4 12l5 7M15 5l5 7-5 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"></path></svg>
+          </div>
+          <div id="progress" class="progress" hidden>
+            <span id="progress-text"></span>
+            <progress id="progress-bar" max="7" value="0" aria-label="Progress"></progress>
+          </div>
+        </div>
+        <div class="legend">
+          <p id="legend-drift"><span class="key"><i class="swatch drift" aria-hidden="true"></i>Changed by the AI, though nobody asked</span><span class="key"><i class="swatch keep" aria-hidden="true"></i>The edit you keep</span></p>
+          <p id="legend-photo" hidden>Left: the AI's file as it came. Right: Pixback's result.</p>
+        </div>
+      </div>
+      <div class="files">
+        <label class="slot" id="slot-original">
+          <input id="file-original" class="cover-input" type="file" accept="image/png,image/jpeg,image/webp">
+          <canvas class="slot-thumb" hidden width="112" height="112"></canvas>
+          <span class="slot-title">Your original</span>
+          <span class="slot-hint">Choose a file, or drop or paste it here</span>
+          <span class="slot-formats">PNG, JPEG or WebP</span>
+        </label>
+        <label class="slot" id="slot-edited">
+          <input id="file-edited" class="cover-input" type="file" accept="image/png,image/jpeg,image/webp">
+          <canvas class="slot-thumb" hidden width="112" height="112"></canvas>
+          <span class="slot-title">The AI's version</span>
+          <span class="slot-hint">Choose a file, or drop or paste it here</span>
+          <span class="slot-formats">PNG, JPEG or WebP</span>
+        </label>
+        <p id="file-problem" class="notice" hidden role="alert"></p>
+        <noscript>The tool needs JavaScript. It runs only in this tab.</noscript>
+      </div>
+      <div id="panel" class="panel" hidden tabindex="-1" role="region" aria-label="Result and controls">
+        <div id="result-panel">
+          <p class="readout"><strong id="exact">91.21%</strong> of pixels are exactly your original <span id="ai-exact">AI version: 0.11%</span></p>
+          <details id="summary" class="summary">
+            <summary id="summary-title">Alignment and colour</summary>
+            <div class="summary-body">
+              <div id="notices"></div>
+              <p id="alignment-line"></p>
+              <p id="colour-line"></p>
+            </div>
+          </details>
+          <div class="tabs" role="tablist" aria-label="Controls">
+            <button id="tab-changes" type="button" role="tab" aria-controls="group-changes" aria-selected="true">Changes</button>
+            <button id="tab-tune" type="button" role="tab" aria-controls="group-tune" aria-selected="false">Fine-tune</button>
+            <button id="tab-brush" type="button" role="tab" aria-controls="group-brush" aria-selected="false">Brush</button>
+          </div>
+          <section id="group-changes" class="group" role="tabpanel" aria-labelledby="tab-changes">
+            <h2>Changes found <span id="change-count"></span></h2>
+            <ul id="regions"></ul>
+            <p id="no-regions" hidden>No edit found yet. Raise the sensitivity to look for fainter changes.</p>
+          </section>
+          <section id="group-tune" class="group" role="tabpanel" aria-labelledby="tab-tune">
+            <div class="slider">
+              <label for="sensitivity">Sensitivity</label>
+              <output id="sensitivity-value" for="sensitivity">50</output>
+              <input id="sensitivity" type="range" min="0" max="100" value="50">
+            </div>
+            <div class="slider">
+              <label for="feather">Edge softness</label>
+              <output id="feather-value" for="feather">3</output>
+              <input id="feather" type="range" min="0" max="64" value="3">
+            </div>
+          </section>
+          <section id="group-brush" class="group" role="tabpanel" aria-labelledby="tab-brush">
+            <fieldset class="segmented" id="brush">
+              <legend>Brush</legend>
+              <label><input class="cover-input" type="radio" name="brush" value="off" checked><span>Off</span></label>
+              <label><input class="cover-input" type="radio" name="brush" value="keep"><span>Keep the edit</span></label>
+              <label><input class="cover-input" type="radio" name="brush" value="restore"><span>Restore original</span></label>
+            </fieldset>
+            <div class="brush-row">
+              <div class="slider">
+                <label for="brush-size">Size</label>
+                <output id="brush-size-value" for="brush-size">60</output>
+                <input id="brush-size" type="range" min="4" max="400" value="60">
+              </div>
+              <button id="undo" class="quiet" type="button">Undo</button>
+              <button id="clear-paint" class="quiet" type="button">Clear</button>
+            </div>
+          </section>
+          <div class="actions">
+            <button id="download" class="button keep" type="button">Download PNG</button>
+            <button id="swap" class="quiet" type="button">Swap pictures</button>
+            <button id="start-over" class="quiet" type="button">Start over</button>
+          </div>
+        </div>
+        <div id="refusal" hidden>
+          <h2 id="refusal-title"></h2>
+          <p id="refusal-reason"></p>
+          <ul id="refusal-advice"></ul>
+          <button id="refusal-swap" class="button secondary" type="button">Swap pictures</button>
+          <button id="refusal-restart" class="button primary" type="button">Start over</button>
+        </div>
+      </div>
+      <p id="announce" class="visually-hidden" aria-live="polite"></p>
+    </section>
+    <section id="why" class="section why">
+      <div class="why-text">
+        <h2>You asked for a yellow mug.</h2>
+        <p>The AI gave you a yellow mug, and a new version of everything else. In this example only <span data-figure="ai-exact">0.11%</span> of its pixels still match the original. Outside the mug, colours moved by <span data-figure="mean-levels">8.2</span> levels out of 255 on average. That is drift. You notice it as skin that lost its texture, or a white wall that turned warm.</p>
+        <p>With Pixback, <span data-figure="our-exact">91.21%</span> of the pixels are exactly the original. The rest is the mug and a soft edge around it.</p>
+        <p>It is not only this model: <a href="https://github.com/qruz-hq/openfield/pull/38">an independent test</a> measured a mean drift of 9.9 levels on a GPT Image 2.5 edit.</p>
+      </div>
+      <div class="why-pictures">
+        <figure>
+          <canvas id="why-ai" width="512" height="512" role="img" aria-label="Drift view of the AI version: the yellow mug in colour, the rest of the photograph grey with orange drift"></canvas>
+          <figcaption>AI version</figcaption>
+        </figure>
+        <figure>
+          <canvas id="why-ours" width="512" height="512" role="img" aria-label="Drift view of the Pixback result: the yellow mug in colour, the rest of the photograph grey with no drift"></canvas>
+          <figcaption>Pixback</figcaption>
+        </figure>
+      </div>
+    </section>
+    <section id="how" class="section how">
+      <h2>Four steps, about a second.</h2>
+      <ol class="steps">
+        <li>
+          <div class="step-picture step-line-up" aria-hidden="true"><span class="frame-original"></span><span class="frame-edit"></span></div>
+          <h3>Line up</h3>
+          <p>The AI often shifts or resizes the frame. Pixback finds by how much and moves it back.</p>
+        </li>
+        <li>
+          <div class="step-picture step-colour" aria-hidden="true"><span class="top"></span></div>
+          <h3>Match the colour</h3>
+          <p>Overall changes in light and tone are measured and undone, so they are not mistaken for your edit.</p>
+        </li>
+        <li>
+          <div class="step-picture step-find" aria-hidden="true"><canvas id="step-find" width="512" height="512"></canvas></div>
+          <h3>Find the edit</h3>
+          <p>Whatever still differs is the edit. You can switch each part on or off.</p>
+        </li>
+        <li>
+          <div class="step-picture step-putback" aria-hidden="true"><canvas id="step-putback" width="512" height="512"></canvas></div>
+          <h3>Put back</h3>
+          <p>Those parts go onto your original with a soft edge. Every other pixel is copied, not computed.</p>
+        </li>
+      </ol>
+    </section>
+    <section id="privacy" class="section privacy">
+      <h2>Your photos stay with you.</h2>
+      <div>
+        <p>All the work happens in this browser tab. Nothing is uploaded, and there is no account.</p>
+        <p>To check, switch off your internet connection now and use the page. It keeps working.</p>
+      </div>
+    </section>
+    <section id="limits" class="section limits">
+      <h2>Where it stops</h2>
+      <dl>
+        <div>
+          <dt>Whole-picture edits</dt>
+          <dd>New light, a new season or a new style changes every pixel, so there is nothing to restore. Pixback tells you so instead of guessing.</dd>
+        </div>
+        <div>
+          <dt>Moved and reshaped things</dt>
+          <dd>One shift, turn or resize of the whole frame is corrected. If the AI bends the scene or moves a single object, that counts as part of the edit.</dd>
+        </div>
+        <div>
+          <dt>Small AI files</dt>
+          <dd>Many editors return about one megapixel. Placed in a 12-megapixel photo, the edited part looks softer than its surroundings.</dd>
+        </div>
+      </dl>
+    </section>
+    <section id="cli" class="section cli">
+      <div class="cli-text">
+        <h2>The same engine in your terminal</h2>
+        <p>Needs Node 22.2 or newer, and nothing to install. PNG in, PNG out.</p>
+      </div>
+      <div class="cli-code">
+        <pre tabindex="0"><code id="command">node bin/pixback.js original.png edited.png -o out.png</code></pre>
+        <button id="copy-command" type="button">Copy</button>
+        <table>
+          <caption class="visually-hidden">Command line options</caption>
+          <thead>
+            <tr>
+              <th scope="col">Option</th>
+              <th scope="col">Meaning</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row"><code>--mask mask.png</code></th>
+              <td>also save the mask</td>
+            </tr>
+            <tr>
+              <th scope="row"><code>--sensitivity 0-100</code></th>
+              <td>higher finds fainter changes</td>
+            </tr>
+            <tr>
+              <th scope="row"><code>--feather px</code></th>
+              <td>width of the soft edge</td>
+            </tr>
+            <tr>
+              <th scope="row"><code>--json</code></th>
+              <td>print a report</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+    <section id="questions" class="section questions">
+      <h2>Questions</h2>
+      <div class="answers">
+      <details open>
+        <summary>Which AI editors does it work with?</summary>
+        <p>Any that gives you a picture file: ChatGPT, Gemini, Qwen, FLUX Kontext and others. Pixback compares two pictures, so it does not need to know which one made the edit. Pixback has been tested on seven Qwen-Image 2.1 edits and six ChatGPT edits. Gemini is untested. Editors that redraw the scene in a different shape may be refused.</p>
+      </details>
+      <details>
+        <summary>Why not mask it in Photoshop?</summary>
+        <p>You can. You line up two layers, match their colours and paint a mask around the edit. Pixback does those three steps for you, and you can still correct the mask with a brush.</p>
+      </details>
+      <details>
+        <summary>Is every other pixel really identical?</summary>
+        <p>Yes. Outside the edit and its soft edge, each pixel is copied from your original as the browser opened it. Photos in a wide colour space are converted to sRGB first.</p>
+      </details>
+      <details>
+        <summary>Why is the download a PNG?</summary>
+        <p>JPEG would change every pixel again when it saves. PNG keeps them exactly.</p>
+      </details>
+      <details>
+        <summary>Which files can I use?</summary>
+        <p>PNG, JPEG and WebP up to 50 megapixels. The two pictures can have different sizes; the result has the size of your original.</p>
+      </details>
+      </div>
+    </section>
+  </main>
+  <footer class="site-footer">
+    <a class="wordmark" href="#app"><span>Pix</span><span>back</span></a>
+    <a href="./LICENSE">MIT licence</a>
+    <a href="https://github.com/vikivanov/pixback">GitHub</a>
+    <p>Sample picture made with Ming-Image 0.2, edited with Qwen-Image 2.1. The request: make the mug yellow.</p>
+  </footer>
+  <script type="module" src="./src/web/app.js"></script>
+</body>
+</html>

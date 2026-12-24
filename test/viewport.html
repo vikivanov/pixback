@@ -1,0 +1,123 @@
+<!doctype html>
+<!--
+  Shows the page in a frame of an exact size and reports what does not fit. For checks by hand or with ui_check:
+  /test/viewport.html?size=1366x620&theme=dark&do=try-example,tab-brush
+  `do` is a list of element ids to click, in order.
+-->
+<html lang="en">
+<meta charset="utf-8">
+<title>Pixback at a fixed size</title>
+<style>body { margin: 0 } iframe { display: block; border: 0 } pre { margin: 8px; font: 14px monospace; white-space: pre-wrap }</style>
+<iframe id="frame" title="The page"></iframe>
+<pre id="report">Waiting</pre>
+<script type="module">
+  const params = new URLSearchParams(location.search);
+  const [width, height] = (params.get('size') ?? '1366x620').split('x').map(Number);
+  const frame = document.getElementById('frame');
+  const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+  frame.width = width;
+  frame.height = height;
+  frame.src = '../index.html';
+  await new Promise((resolve) => { frame.onload = resolve; });
+  const page = frame.contentDocument;
+  if (params.get('theme')) page.documentElement.dataset.theme = params.get('theme');
+  const lines = [];
+  // Longest gap between two frames of the page: how long it could not react.
+  const watchFrames = () => {
+    let longest = 0;
+    let last = performance.now();
+    let watching = true;
+    const step = () => {
+      const now = performance.now();
+      longest = Math.max(longest, now - last);
+      last = now;
+      if (watching) frame.contentWindow.requestAnimationFrame(step);
+    };
+    frame.contentWindow.requestAnimationFrame(step);
+    return () => { watching = false; return `${Math.round(longest)} ms`; };
+  };
+  const info = frame.contentWindow.console.info;
+  frame.contentWindow.console.info = (text) => { lines.push(text); info(text); };
+  const stopExample = watchFrames();
+  await wait(4000);
+  lines.push(`longest pause of the page while the example loaded: ${stopExample()}`);
+  lines.push(`figures: ${Array.from(page.querySelectorAll('[data-figure]'), (span) => `${span.dataset.figure} ${span.textContent}`).join(', ')}`);
+  const fixture = async (name) => {
+    const response = await fetch(`./fixtures/real/${name}.png`);
+    let blob = await response.blob();
+    // &scale=6 enlarges the 512 px fixtures, to time large photos; with &enlarge=original only the files with that in their name.
+    const scale = name.includes(params.get('enlarge') ?? '') ? Number(params.get('scale') ?? 1) : 1;
+    if (scale !== 1) {
+      const bitmap = await createImageBitmap(blob);
+      const canvas = new OffscreenCanvas(bitmap.width * scale, bitmap.height * scale);
+      canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      blob = await canvas.convertToBlob({ type: 'image/png' });
+    }
+    return new frame.contentWindow.File([blob], `${name}.png`, { type: 'image/png' });
+  };
+  const changed = (element) => new Promise((resolve) => {
+    new MutationObserver((_, observer) => { observer.disconnect(); resolve(performance.now()); })
+      .observe(element, { childList: true, characterData: true, subtree: true });
+  });
+  // &drop=02-painting-edited,02-painting-original drops those files on the page, as a visitor would.
+  const names = (params.get('drop') ?? '').split(',').filter(Boolean);
+  if (names.length) {
+    const transfer = new frame.contentWindow.DataTransfer();
+    for (const name of names) transfer.items.add(await fixture(name));
+    const done = changed(page.getElementById('exact'));
+    const stopDrop = watchFrames();
+    const start = performance.now();
+    page.body.dispatchEvent(new frame.contentWindow.DragEvent('drop', { dataTransfer: transfer, bubbles: true, cancelable: true }));
+    if (params.has('time')) {
+      const elapsed = await done;
+      lines.push(`drop to result: ${Math.round(elapsed - start)} ms, longest pause of the page: ${stopDrop()}`);
+      for (const [id, value] of [['feather', 20], ['sensitivity', 60]]) {
+        const slider = page.getElementById(id);
+        const shown = changed(page.getElementById('exact'));
+        const from = performance.now();
+        slider.value = value;
+        slider.dispatchEvent(new Event('input', { bubbles: true }));
+        lines.push(`${id} to result: ${Math.round(await shown - from)} ms`);
+        await wait(300);
+      }
+    } else {
+      await wait(2500);
+    }
+  }
+  // &verify=01-mug-original downloads the result and counts its pixels that equal that file.
+  if (params.get('verify')) {
+    let saved = null;
+    frame.contentWindow.URL.createObjectURL = (blob) => { saved = blob; return 'javascript:void 0'; };
+    page.getElementById('download').click();
+    await wait(1500);
+    const pixels = async (blob) => {
+      const bitmap = await createImageBitmap(blob);
+      const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d');
+      context.drawImage(bitmap, 0, 0);
+      return new Uint32Array(context.getImageData(0, 0, bitmap.width, bitmap.height).data.buffer);
+    };
+    const [result, original] = [await pixels(saved), await pixels(await fixture(params.get('verify')))];
+    const same = result.reduce((sum, pixel, i) => sum + (pixel === original[i]), 0);
+    lines.push(`saved PNG: ${saved.size} bytes, ${(100 * same / original.length).toFixed(2)}% equal to the original; page says ${page.getElementById('exact').textContent}`);
+  }
+  for (const id of (params.get('do') ?? '').split(',').filter(Boolean)) {
+    page.getElementById(id).click();
+    await wait(700);
+  }
+  lines.push(`${width}x${height}, mode ${page.body.dataset.mode}, page width ${page.documentElement.scrollWidth}`);
+  const app = page.getElementById('app').getBoundingClientRect();
+  lines.push(`app ends at ${Math.round(app.bottom)} of ${height}`);
+  for (const element of page.querySelectorAll('#app *')) {
+    const box = element.getBoundingClientRect();
+    if (!box.width || element.closest('.visually-hidden')) continue;
+    const name = `${element.tagName.toLowerCase()}#${element.id}.${element.className}`;
+    if (box.right > width + 1) lines.push(`beyond the right edge: ${name} ${Math.round(box.right)}`);
+    if (page.body.dataset.mode === 'work' && box.bottom > height + 1) lines.push(`below the window: ${name} ${Math.round(box.bottom)}`);
+    if (element.scrollHeight > element.clientHeight + 2 && getComputedStyle(element).overflowY !== 'visible') {
+      lines.push(`scrolls or is cut off: ${name} ${element.scrollHeight} in ${element.clientHeight}`);
+    }
+  }
+  console.info(lines.join('\n'));
+  document.getElementById('report').textContent = lines.join('\n');
+</script>
+</html>
