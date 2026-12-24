@@ -1,14 +1,16 @@
 # Pixback
 
-Pixback keeps a local AI edit and restores the rest of the photo from the original. It aligns the two images, corrects colour drift and blends the selected changes into the original. Every pixel outside the blend mask stays identical to the original.
+Pixback keeps a local AI edit and restores the rest of the photo from the original. Images stay on your device.
 
-[Try Pixback in your browser](https://vikivanov.github.io/pixback/) · Images stay on your device.
+[Live demo](https://vikivanov.github.io/pixback/) · [npm](https://www.npmjs.com/package/pixback-cli)
 
 ![Original mug, AI edit with unintended changes highlighted in orange, and Pixback result with the yellow mug](docs/before-after.png)
 
 The request was to make the mug yellow. In the browser example (1024 x 1024), **0.11%** of pixels in the AI edit matched the original exactly. After Pixback, **91.21%** matched.
 
 ## Browser
+
+Pixback aligns the two images, corrects colour drift and blends the selected changes into the original. Every pixel outside the blend mask stays identical to the original.
 
 Open the original and the edited image, or try the mug example. Review the detected regions, switch off unwanted changes and use the brush to refine the edges. Save the result as a PNG.
 
