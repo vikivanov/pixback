@@ -2,7 +2,7 @@
 
 Pixback keeps a local AI edit and restores the rest of the photo from the original. It aligns the two images, corrects colour drift and blends the selected changes into the original. Every pixel outside the blend mask stays identical to the original.
 
-Images stay on your device. No account or upload required.
+[Try Pixback in your browser](https://vikivanov.github.io/pixback/) · Images stay on your device.
 
 ![Original mug, AI edit with unintended changes highlighted in orange, and Pixback result with the yellow mug](docs/before-after.png)
 
