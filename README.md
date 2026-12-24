@@ -20,11 +20,13 @@ python -m http.server 5179 --bind 127.0.0.1
 
 ## Command line
 
-Run from a clone with Node.js 22.2 or newer. No dependencies or build step.
+Run with Node.js 22.2 or newer.
 
 ```sh
-node bin/pixback.js original.png edited.png -o result.png
+npx pixback-cli original.png edited.png -o result.png
 ```
+
+For repeated use, install with `npm install -g pixback-cli` and run `pixback`. From a clone, use `node bin/pixback.js`.
 
 The CLI accepts 8-bit PNG files. The browser also accepts JPEG and WebP.
 

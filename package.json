@@ -1,5 +1,5 @@
 {
-  "name": "pixback",
+  "name": "pixback-cli",
   "version": "0.1.0",
   "description": "Blend local AI edits into the original photo while preserving pixels outside the mask.",
   "keywords": [
